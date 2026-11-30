@@ -168,3 +168,11 @@ button[data-cooling-down] { visibility: hidden !important; pointer-events: none;
 @media (prefers-reduced-motion: reduce) { .pf-dots span { animation: none; opacity: 0.6; } }
 
 .page-hidden * { animation-play-state: paused !important; }
+
+.google-signin {
+  background: #131314;
+  border-color: #8e918f;
+  color: #e3e3e3;
+  font-family: "Google Sans", Manrope, sans-serif;
+  line-height: 20px;
+}

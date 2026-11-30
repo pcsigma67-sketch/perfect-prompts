@@ -1,6 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { isRateLimited } from "../../lib/rate-limit";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { TERMS_VERSION } from "@/lib/legal";
 import { streamResponsesHTTP } from "../../server/ai/responses-http";
+
+function userClient(token: string) {
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
+  return createClient<Database>(process.env["SUPABASE_URL"]!, key, {
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+    global: {
+      headers: { Authorization: `Bearer ${token}` },
+      fetch: (input, init) => {
+        const h = new Headers(init?.headers);
+        h.set("apikey", key);
+        return fetch(input, { ...init, headers: h });
+      },
+    },
+  });
+}
 
 const SYSTEM_PROMPT = `You are an expert prompt engineer. The user gives you a rough, messy idea of what they want an AI to do. Your job is to turn it into one clear, complete, ready-to-use prompt they can paste into any AI assistant.
 
@@ -45,6 +63,20 @@ export const Route = createFileRoute("/api/generate-prompt")({
           simple: "\n\nStyle: keep the prompt short, simple and easy to understand — no jargon.",
           detailed: "\n\nStyle: make the prompt very detailed and thorough, covering edge cases and output structure.",
         };
+        const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+        if (token.split(".").length !== 3) {
+          return Response.json({ error: "Please sign in to use PromptForge." }, { status: 401 });
+        }
+        const db = userClient(token);
+        const { data: claims } = await db.auth.getClaims(token);
+        const userId = claims?.claims?.sub;
+        if (!userId) return Response.json({ error: "Please sign in again." }, { status: 401 });
+        const { data: consent } = await db.from("consents").select("terms_version").eq("user_id", userId).maybeSingle();
+        if (consent?.terms_version !== TERMS_VERSION) {
+          return Response.json({ error: "Please accept the Terms of Use first." }, { status: 403 });
+        }
+        let language: "en" | "ar" | "ckb" | "kmr" = "en";
+        let promptStyle: "professional" | "creative" | "simple" | "detailed" = "professional";
         let idea = "";
         let langNote = "";
         let styleNote = "";
@@ -54,7 +86,11 @@ export const Route = createFileRoute("/api/generate-prompt")({
           if (body?.lang === "ar") langNote = "\n\nWrite the final prompt in Arabic.";
           if (body?.lang === "ckb") langNote = "\n\nWrite the final prompt in Central Kurdish (Sorani), using Arabic script.";
           if (body?.lang === "kmr") langNote = "\n\nWrite the final prompt in Kurdish Badini (Northern Kurdish as spoken in Duhok), using Arabic script.";
-          if (typeof body?.style === "string") styleNote = STYLE_NOTES[body.style] ?? "";
+          if (["en", "ar", "ckb", "kmr"].includes(body?.lang)) language = body.lang;
+          if (typeof body?.style === "string" && STYLE_NOTES[body.style]) {
+            styleNote = STYLE_NOTES[body.style] ?? "";
+            promptStyle = body.style;
+          }
         } catch {
           idea = "";
         }
@@ -67,6 +103,7 @@ export const Route = createFileRoute("/api/generate-prompt")({
 
         const blocked = /(kill|murder|steal|theft|rob|hack|hacking|malware|virus|phish|scam|fraud|bomb|weapon|gun|drug|cocaine|heroin|terror|suicide|self.?harm|porn|nude|sexual|harass|blackmail|spy|stalk|crack password|ddos|ransomware|قتل|سرق|اختراق|تهكير|سلاح|مخدرات|قنبلة|انتحار)/i;
         if (blocked.test(idea)) {
+          await db.from("prompt_requests").insert({ user_id: userId, idea, language, style: promptStyle, status: "refused" });
           return Response.json(
             { error: "Sorry, I can't help with that. PromptForge only creates prompts for legal and ethical ideas." },
             { status: 400 },
@@ -77,6 +114,21 @@ export const Route = createFileRoute("/api/generate-prompt")({
         if (!apiKey) {
           return Response.json({ error: "AI is not configured yet. Please try again later." }, { status: 500 });
         }
+
+        const saved = await db
+          .from("prompt_requests")
+          .insert({ user_id: userId, idea, language, style: promptStyle })
+          .select("id")
+          .single();
+        if (saved.error) {
+          console.error("Could not save prompt request", saved.error.message);
+          return Response.json({ error: "Could not save your request. Please try again." }, { status: 500 });
+        }
+        const requestId: string = saved.data.id;
+        const finish = async (status: "completed" | "refused" | "failed" | "stopped", prompt = "") => {
+          const { error } = await db.from("prompt_requests").update({ status, prompt }).eq("id", requestId);
+          if (error) console.error("Could not update prompt request", error.message);
+        };
 
         const response = await streamResponsesHTTP(
           request,
@@ -96,10 +148,44 @@ export const Route = createFileRoute("/api/generate-prompt")({
           } catch {
             // keep default message
           }
+          await finish("failed");
           return Response.json({ error: message }, { status: response.status });
         }
+        if (!response.body) {
+          await finish("failed");
+          return Response.json({ error: "No response from AI." }, { status: 502 });
+        }
 
-        return response;
+        let output = "";
+        let buffer = "";
+        let failed = false;
+        const decoder = new TextDecoder();
+        const capture = new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            buffer += decoder.decode(chunk, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              if (!line.startsWith("data:")) continue;
+              try {
+                const json = JSON.parse(line.slice(5).trim());
+                if (json.type === "response.output_text.delta" && typeof json.delta === "string") output += json.delta;
+                if (json.type === "response.failed" || json.type === "error") failed = true;
+              } catch {
+                // ignore non-JSON chunks
+              }
+            }
+            controller.enqueue(chunk);
+          },
+          async flush() {
+            const refused = output.trim().startsWith("REFUSED");
+            await finish(failed ? "failed" : refused ? "refused" : "completed", refused ? "" : output);
+          },
+        });
+        return new Response(response.body.pipeThrough(capture), {
+          status: response.status,
+          headers: response.headers,
+        });
       },
     },
   },
