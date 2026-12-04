@@ -64,17 +64,18 @@ export const Route = createFileRoute("/api/generate-prompt")({
           detailed: "\n\nStyle: make the prompt very detailed and thorough, covering edge cases and output structure.",
         };
         const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
-        if (token.split(".").length !== 3) {
-          return Response.json({ error: "Please sign in to use PromptForge." }, { status: 401 });
+        const db = token.split(".").length === 3 ? userClient(token) : null;
+        let userId: string | null = null;
+        if (db) {
+          const { data: claims } = await db.auth.getClaims(token);
+          userId = claims?.claims?.sub ?? null;
+          if (!userId) return Response.json({ error: "Please sign in again." }, { status: 401 });
+          const { data: consent } = await db.from("consents").select("terms_version").eq("user_id", userId).maybeSingle();
+          if (consent?.terms_version !== TERMS_VERSION) {
+            return Response.json({ error: "Please accept the Terms of Use first." }, { status: 403 });
+          }
         }
-        const db = userClient(token);
-        const { data: claims } = await db.auth.getClaims(token);
-        const userId = claims?.claims?.sub;
-        if (!userId) return Response.json({ error: "Please sign in again." }, { status: 401 });
-        const { data: consent } = await db.from("consents").select("terms_version").eq("user_id", userId).maybeSingle();
-        if (consent?.terms_version !== TERMS_VERSION) {
-          return Response.json({ error: "Please accept the Terms of Use first." }, { status: 403 });
-        }
+        let guestTerms = "";
         let language: "en" | "ar" | "ckb" | "kmr" = "en";
         let promptStyle: "professional" | "creative" | "simple" | "detailed" = "professional";
         let idea = "";
@@ -83,6 +84,7 @@ export const Route = createFileRoute("/api/generate-prompt")({
         try {
           const body = await request.json();
           idea = typeof body?.idea === "string" ? body.idea.trim() : "";
+          guestTerms = typeof body?.termsVersion === "string" ? body.termsVersion : "";
           if (body?.lang === "ar") langNote = "\n\nWrite the final prompt in Arabic.";
           if (body?.lang === "ckb") langNote = "\n\nWrite the final prompt in Central Kurdish (Sorani), using Arabic script.";
           if (body?.lang === "kmr") langNote = "\n\nWrite the final prompt in Kurdish Badini (Northern Kurdish as spoken in Duhok), using Arabic script.";
@@ -94,6 +96,9 @@ export const Route = createFileRoute("/api/generate-prompt")({
         } catch {
           idea = "";
         }
+        if (!db && guestTerms !== TERMS_VERSION) {
+          return Response.json({ error: "Please accept the Terms of Use first." }, { status: 403 });
+        }
         if (!idea) {
           return Response.json({ error: "Please describe your idea first." }, { status: 400 });
         }
@@ -103,7 +108,7 @@ export const Route = createFileRoute("/api/generate-prompt")({
 
         const blocked = /(kill|murder|steal|theft|rob|hack|hacking|malware|virus|phish|scam|fraud|bomb|weapon|gun|drug|cocaine|heroin|terror|suicide|self.?harm|porn|nude|sexual|harass|blackmail|spy|stalk|crack password|ddos|ransomware|قتل|سرق|اختراق|تهكير|سلاح|مخدرات|قنبلة|انتحار)/i;
         if (blocked.test(idea)) {
-          await db.from("prompt_requests").insert({ user_id: userId, idea, language, style: promptStyle, status: "refused" });
+          if (db && userId) await db.from("prompt_requests").insert({ user_id: userId, idea, language, style: promptStyle, status: "refused" });
           return Response.json(
             { error: "Sorry, I can't help with that. PromptForge only creates prompts for legal and ethical ideas." },
             { status: 400 },
@@ -115,17 +120,17 @@ export const Route = createFileRoute("/api/generate-prompt")({
           return Response.json({ error: "AI is not configured yet. Please try again later." }, { status: 500 });
         }
 
-        const saved = await db
-          .from("prompt_requests")
-          .insert({ user_id: userId, idea, language, style: promptStyle })
-          .select("id")
-          .single();
-        if (saved.error) {
-          console.error("Could not save prompt request", saved.error.message);
-          return Response.json({ error: "Could not save your request. Please try again." }, { status: 500 });
+        let requestId: string | null = null;
+        if (db && userId) {
+          const saved = await db.from("prompt_requests").insert({ user_id: userId, idea, language, style: promptStyle }).select("id").single();
+          if (saved.error) {
+            console.error("Could not save prompt request", saved.error.message);
+            return Response.json({ error: "Could not save your request. Please try again." }, { status: 500 });
+          }
+          requestId = saved.data.id;
         }
-        const requestId: string = saved.data.id;
         const finish = async (status: "completed" | "refused" | "failed" | "stopped", prompt = "") => {
+          if (!db || !requestId) return;
           const { error } = await db.from("prompt_requests").update({ status, prompt }).eq("id", requestId);
           if (error) console.error("Could not update prompt request", error.message);
         };

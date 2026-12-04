@@ -5,7 +5,7 @@ import "@lovable.dev/cloud-auth-js/styles.css";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { acceptTerms, getAccount, saveProfile } from "@/lib/account.functions";
-import { hasCurrentConsent, YOUTUBE_SUBSCRIBE_URL, YOUTUBE_URL } from "@/lib/legal";
+import { TERMS_VERSION, hasCurrentConsent, YOUTUBE_SUBSCRIBE_URL, YOUTUBE_URL } from "@/lib/legal";
 import { useEffect, useRef, useState } from "react";
 import { CooldownButton } from "@/components/cooldown-button";
 import { T, type Lang, RTL_LANGS, LANG_OPTIONS } from "@/lib/i18n";
@@ -65,6 +65,7 @@ function Index() {
   const [subscribed, setSubscribed] = useState(false);
   const [subscribeOpened, setSubscribeOpened] = useState(false);
   const [cookieOk, setCookieOk] = useState(true);
+  const [guestTerms, setGuestTerms] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const loadAccount = useServerFn(getAccount);
   const acceptTermsFn = useServerFn(acceptTerms);
@@ -85,6 +86,7 @@ function Index() {
   useEffect(() => {
     setSubscribed(localStorage.getItem("pf-youtube-subscribed") === "yes");
     setCookieOk(localStorage.getItem("pf-cookie-notice") === "ok");
+    setGuestTerms(localStorage.getItem("pf-terms-version"));
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED" || event === "INITIAL_SESSION") setSession(next);
@@ -128,6 +130,9 @@ function Index() {
 
   async function confirmTerms() {
     if (!termsChecked) return;
+    localStorage.setItem("pf-terms-version", TERMS_VERSION);
+    setGuestTerms(TERMS_VERSION);
+    if (!session) return;
     try {
       const data = await acceptTermsFn();
       setAccount((prev) => (prev ? { ...prev, termsVersion: data.termsVersion } : prev));
@@ -141,8 +146,8 @@ function Index() {
     setSubscribed(true);
   }
 
-  const consented = hasCurrentConsent(account?.termsVersion);
-  const canUse = !!session && consented && subscribed;
+  const consented = session ? hasCurrentConsent(account?.termsVersion) : hasCurrentConsent(guestTerms);
+  const canUse = consented && subscribed;
 
   useEffect(() => {
     if (!hydrated) return;
@@ -175,7 +180,7 @@ function Index() {
   }
 
   async function generate() {
-    if (!idea.trim() || loading || !canUse || !session) return;
+    if (!idea.trim() || loading || !canUse) return;
     setLoading(true);
     setError("");
     setPrompt("");
@@ -194,8 +199,8 @@ function Index() {
     try {
       const res = await fetch("/api/generate-prompt", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ idea: idea.trim(), lang, style }),
+        headers: { "Content-Type": "application/json", ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
+        body: JSON.stringify({ idea: idea.trim(), lang, style, termsVersion: TERMS_VERSION }),
         signal: controller.signal,
       });
 
@@ -255,7 +260,7 @@ function Index() {
       flush();
       setLoading(false);
       abortRef.current = null;
-      void refreshAccount();
+      if (session) void refreshAccount();
     }
   }
 
@@ -430,18 +435,7 @@ function Index() {
           />
           {!canUse && (
             <div className="mt-4 rounded-xl border border-border bg-background/50 p-4 text-sm">
-              {!session ? (
-                <div className="space-y-3">
-                  <p className="text-muted-foreground">Sign in to use PromptForge and keep your prompt history.</p>
-                  <div className="flex flex-wrap gap-2">
-                    <CooldownButton onClick={() => signIn("google")} className="google-signin inline-flex items-center gap-2.5 rounded-full border px-3 py-2 text-sm font-medium">
-                      <svg aria-hidden="true" width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-                      Continue with Google
-                    </CooldownButton>
-                    <button type="button" className="lovable-auth-button" onClick={() => signIn("lovable")}>Continue with Lovable</button>
-                  </div>
-                </div>
-              ) : !consented ? (
+              {!consented ? (
                 <div className="space-y-3">
                   <label className="flex items-start gap-3 text-muted-foreground">
                     <input type="checkbox" checked={termsChecked} onChange={(e) => setTermsChecked(e.target.checked)} className="mt-1 accent-primary" />
@@ -455,6 +449,22 @@ function Index() {
                   <div className="flex flex-wrap gap-2">
                     <a href={YOUTUBE_SUBSCRIBE_URL} target="_blank" rel="noopener noreferrer" onClick={() => setSubscribeOpened(true)} className="tap-host rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground">Subscribe on YouTube</a>
                     <CooldownButton onClick={confirmSubscribed} disabled={!subscribeOpened} className="rounded-full border border-border px-5 py-2 text-sm disabled:opacity-40">I subscribed</CooldownButton>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {!session && (
+            <div className="mt-4 rounded-xl border border-border bg-background/50 p-4 text-sm">
+              {(
+                <div className="space-y-3">
+                  <p className="text-muted-foreground">Optional: sign in to save your requests, prompts, name and preferences.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <CooldownButton onClick={() => signIn("google")} className="google-signin inline-flex items-center gap-2.5 rounded-full border px-3 py-2 text-sm font-medium">
+                      <svg aria-hidden="true" width="18" height="18" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+                      Continue with Google
+                    </CooldownButton>
+                    <button type="button" className="lovable-auth-button" onClick={() => signIn("lovable")}>Continue with Lovable</button>
                   </div>
                 </div>
               )}
