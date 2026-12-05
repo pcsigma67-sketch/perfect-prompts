@@ -119,6 +119,8 @@ export const Route = createFileRoute("/api/generate-prompt")({
         if (!apiKey) {
           return Response.json({ error: "AI is not configured yet. Please try again later." }, { status: 500 });
         }
+        const aiBaseUrl = process.env["AI_BASE_URL"] ?? "https://ai.gateway.lovable.dev/v1";
+        const aiModel = process.env["AI_MODEL"] ?? "openai/gpt-6-astra";
 
         let requestId: string | null = null;
         if (db && userId) {
@@ -137,7 +139,7 @@ export const Route = createFileRoute("/api/generate-prompt")({
 
         const response = await streamResponsesHTTP(
           request,
-          { baseURL: "https://ai.gateway.lovable.dev/v1", apiKey, model: "openai/gpt-6-astra" },
+          { baseURL: aiBaseUrl, apiKey, model: aiModel },
           [
             { role: "system", content: SYSTEM_PROMPT },
             { role: "user", content: `Here is my rough idea:\n\n${idea}${langNote}${styleNote}` },

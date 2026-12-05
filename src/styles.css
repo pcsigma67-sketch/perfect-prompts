@@ -32,29 +32,35 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-paper-deep: var(--paper-deep);
+  --color-ink-soft: var(--ink-soft);
+  --color-sun: var(--sun);
 }
 
 :root {
-  --radius: 0.875rem;
-  --background: oklch(0.17 0.018 240);
-  --foreground: oklch(0.95 0.008 230);
-  --card: oklch(0.21 0.02 240);
-  --card-foreground: oklch(0.95 0.008 230);
-  --popover: oklch(0.21 0.02 240);
-  --popover-foreground: oklch(0.95 0.008 230);
-  --primary: oklch(0.8 0.08 180);
-  --primary-foreground: oklch(0.18 0.02 220);
-  --secondary: oklch(0.25 0.02 240);
-  --secondary-foreground: oklch(0.95 0.008 230);
-  --muted: oklch(0.25 0.02 240);
-  --muted-foreground: oklch(0.68 0.02 235);
-  --accent: oklch(0.29 0.025 230);
-  --accent-foreground: oklch(0.95 0.008 230);
-  --destructive: oklch(0.65 0.17 25);
-  --destructive-foreground: oklch(0.95 0.02 80);
-  --border: oklch(0.3 0.02 240);
-  --input: oklch(0.3 0.02 240);
-  --ring: oklch(0.8 0.08 180);
+  --radius: 0.25rem;
+  --background: oklch(0.965 0.014 82);
+  --foreground: oklch(0.24 0.025 65);
+  --card: oklch(0.985 0.009 82);
+  --card-foreground: oklch(0.24 0.025 65);
+  --popover: oklch(0.985 0.009 82);
+  --popover-foreground: oklch(0.24 0.025 65);
+  --primary: oklch(0.53 0.17 35);
+  --primary-foreground: oklch(0.985 0.009 82);
+  --secondary: oklch(0.915 0.019 82);
+  --secondary-foreground: oklch(0.24 0.025 65);
+  --muted: oklch(0.915 0.019 82);
+  --muted-foreground: oklch(0.48 0.025 65);
+  --accent: oklch(0.86 0.095 90);
+  --accent-foreground: oklch(0.24 0.025 65);
+  --destructive: oklch(0.51 0.19 25);
+  --destructive-foreground: oklch(0.51 0.19 25);
+  --border: oklch(0.79 0.025 75);
+  --input: oklch(0.7 0.028 75);
+  --ring: oklch(0.53 0.17 35);
+  --paper-deep: oklch(0.915 0.019 82);
+  --ink-soft: oklch(0.39 0.025 65);
+  --sun: oklch(0.86 0.095 90);
 }
 
 @layer base {
@@ -62,37 +68,85 @@
     border-color: var(--color-border);
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
-    font-family: "Manrope", system-ui, sans-serif;
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    font-synthesis: none;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-foreground);
   }
 
   .font-display {
-    font-family: "Instrument Serif", Georgia, serif;
-    font-weight: 400;
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.045em;
   }
 
-  .font-mono-output {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
+  .font-mono-output,
+  .font-label {
+    font-family: "Azeret Mono", ui-monospace, monospace;
+  }
+
+  .paper-dots {
+    background-image: radial-gradient(color-mix(in oklab, var(--foreground) 13%, transparent) 0.7px, transparent 0.7px);
+    background-size: 12px 12px;
+  }
+
+  .hard-shadow {
+    box-shadow: 5px 5px 0 var(--foreground);
+  }
+
+  .hard-shadow-small {
+    box-shadow: 3px 3px 0 var(--foreground);
+  }
+
+  .outline-button {
+    border: 1px solid var(--foreground);
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: 3px 3px 0 var(--foreground);
+  }
+
+  .outline-button:not(:disabled):hover {
+    background: var(--accent);
+  }
+
+  .primary-button {
+    border: 1px solid var(--foreground);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: 3px 3px 0 var(--foreground);
+  }
+
+  .primary-button:not(:disabled):hover {
+    background: var(--foreground);
+  }
+
+  .primary-button:disabled,
+  .outline-button:disabled {
+    box-shadow: none;
+    opacity: 0.42;
   }
 }
 
 @layer utilities {
-  .glow-primary {
-    box-shadow: 0 0 40px -8px color-mix(in oklab, var(--primary) 25%, transparent);
-  }
-
+  .glow-primary,
   .text-glow {
-    text-shadow: 0 0 30px color-mix(in oklab, var(--primary) 50%, transparent);
+    box-shadow: none;
+    text-shadow: none;
   }
 
   .bg-grid {
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -10%, color-mix(in oklab, var(--primary) 14%, transparent), transparent 70%),
-      linear-gradient(to right, color-mix(in oklab, var(--foreground) 2.5%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 2.5%, transparent) 1px, transparent 1px);
-    background-size: 100% 100%, 56px 56px, 56px 56px;
+    background-image: linear-gradient(to right, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px);
+    background-size: 32px 100%;
   }
 
   .animate-blink {
@@ -105,59 +159,58 @@
   }
 
   .animate-fade-up {
-    animation: fade-up 0.6s ease-out both;
+    animation: fade-up 0.35s ease-out both;
   }
 
   @keyframes fade-up {
-    from { opacity: 0; transform: translateY(12px); }
+    from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
   }
 }
 
 @utility glass {
   background: var(--card);
-
-  box-shadow: 0 20px 50px -20px color-mix(in oklab, var(--background) 80%, black);
+  box-shadow: 5px 5px 0 var(--foreground);
 }
 
 @utility panel {
   background: var(--card);
-
-  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent) inset, 0 24px 48px -28px color-mix(in oklab, var(--background) 70%, black);
+  box-shadow: 5px 5px 0 var(--foreground);
 }
 
 @utility font-arabic {
-  font-family: "IBM Plex Sans Arabic", "Manrope", sans-serif;
-  & .font-display { font-family: "IBM Plex Sans Arabic", serif; font-weight: 600; }
+  font-family: "IBM Plex Sans Arabic", "Hanken Grotesk", sans-serif;
+  & .font-display { font-family: "IBM Plex Sans Arabic", sans-serif; font-weight: 700; letter-spacing: 0; }
+  & .font-label { font-family: "IBM Plex Sans Arabic", sans-serif; }
 }
 
 @utility link-underline {
   background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px;
-  transition: background-size 0.3s, color 0.2s;
+  transition: background-size 0.2s, color 0.2s;
   &:hover { background-size: 100% 1px; }
 }
 
 .bg-scene { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
 .bg-lines {
-  position: absolute; inset: -56px;
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, var(--foreground) 3%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 3%, transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  animation: grid-pan 8s linear infinite;
+  position: absolute; inset: 0;
+  background-image: linear-gradient(to right, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px);
+  background-size: 56px 100%;
+  opacity: 0.45;
+  transform: translate3d(0, 0, 0);
+  animation: paper-shift 12s steps(2, end) infinite;
   will-change: transform;
 }
 .bg-scene.paused *, .page-hidden .bg-scene * { animation-play-state: paused; }
-@keyframes grid-pan { to { transform: translate3d(56px, 56px, 0); } }
-button:not(:disabled) { transition: transform 0.16s ease, color 0.2s, background-color 0.2s, border-color 0.2s; }
-button:not(:disabled):active { transform: scale(0.98); }
+@keyframes paper-shift { 50% { transform: translate3d(8px, 0, 0); } }
+button:not(:disabled) { transition: transform 0.16s ease, color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s; }
+button:not(:disabled):active { transform: translate(2px, 2px); }
 button { position: relative; }
 button[data-cooling-down] { visibility: hidden !important; pointer-events: none; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* ---- "more soon" animated ellipsis ---- */
 .pf-dots span { display: inline-block; animation: pf-dot 1.4s ease-in-out infinite; }
 .pf-dots span:nth-child(2) { animation-delay: 0.18s; }
 .pf-dots span:nth-child(3) { animation-delay: 0.36s; }
@@ -170,9 +223,9 @@ button[data-cooling-down] { visibility: hidden !important; pointer-events: none;
 .page-hidden * { animation-play-state: paused !important; }
 
 .google-signin {
-  background: #131314;
-  border-color: #8e918f;
-  color: #e3e3e3;
-  font-family: "Google Sans", Manrope, sans-serif;
+  background: var(--card);
+  border-color: var(--foreground);
+  color: var(--foreground);
+  font-family: "Hanken Grotesk", sans-serif;
   line-height: 20px;
 }

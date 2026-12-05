@@ -27,7 +27,7 @@ function TermsPage() {
         <Section title="4. AI results">AI results can be incomplete or wrong. Check them yourself before relying on them. You are responsible for how you use any prompt or result.</Section>
         <Section title="5. No warranty">PromptForge is provided “as is” and “as available”, without guarantees that it will always work, stay free of errors or meet your needs.</Section>
         <Section title="6. Limitation of liability and claims">To the fullest extent allowed by law, PromptForge and Ahmad Zaxo are not liable for indirect, incidental, special or consequential losses, lost data, lost profits, or harm caused by AI results or your use of the site. To the fullest extent allowed by law, you agree not to bring claims against PromptForge or Ahmad Zaxo arising from your use of the site. Nothing here removes rights that cannot legally be waived or limited.</Section>
-        <Section title="7. YouTube support">We ask visitors to subscribe to the Random Kurd Tech Dude YouTube channel before using PromptForge. PromptForge remains free forever for visitors who subscribe.</Section>
+        <Section title="7. Optional YouTube support">You can subscribe to the Random Kurd Tech Dude YouTube channel to support PromptForge. Subscribing is optional and is never required to use the site.</Section>
         <Section title="8. Copyright">© 2026 Ahmad Zaxo. All rights reserved. The PromptForge name, design, site text and code may not be copied or reused without permission. You keep your own ideas.</Section>
         <Section title="9. Contact">Questions about these Terms can be sent on Instagram to @4hmadzaxo7.</Section>
       </div>
